@@ -394,8 +394,8 @@ function speak(text){
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
-    u.rate = 0.82;      // 慢一点，方便小朋友听清
-    u.pitch = 1.12;     // 童声感
+    u.rate = 0.82;
+    u.pitch = 1.12;
     if(enVoice) u.voice = enVoice;
     speechSynthesis.speak(u);
   }catch(e){ /* 忽略 */ }
@@ -465,6 +465,20 @@ const MOODS = [
   {en:'sad',         cn:'伤心的',   emoji:'😢'},
   {en:'happy',       cn:'开心的',   emoji:'😀'},
   {en:'angry',       cn:'生气的',   emoji:'😠'}
+];
+
+/* ---- 动作（新增） ---- */
+const ACTIONS = [
+  {en:'walk',   cn:'走路',     emoji:'🚶'},
+  {en:'run',    cn:'跑步',     emoji:'🏃'},
+  {en:'tiptoe', cn:'垫脚尖走', emoji:'🩰'},
+  {en:'hop',    cn:'单脚跳',   emoji:'🐰'},
+  {en:'jump',   cn:'双脚跳',   emoji:'🤸'},
+  {en:'swim',   cn:'游泳',     emoji:'🏊'},
+  {en:'stop',   cn:'停止',     emoji:'✋'},
+  {en:'sleep',  cn:'睡觉',     emoji:'😴'},
+  {en:'stomp',  cn:'跺脚',     emoji:'👣'},
+  {en:'dance',  cn:'跳舞',     emoji:'💃'}
 ];
 
 /* ============================================================
@@ -658,6 +672,48 @@ function buildMoodLook(){
   });
 }
 
+/* ---------- 动作：听音选动作（英文+图标） ---------- */
+function buildActionListen(){
+  return shuffle(ACTIONS).map(a => {
+    const others = sample(ACTIONS, 3, [a]);
+    const opts = shuffle([a, ...others]);
+    return {
+      ask: '听一听，这是什么动作呀？',
+      say: a.en,
+      options: opts.map(o => ({text: o.en, emoji: o.emoji})),
+      answer: opts.indexOf(a)
+    };
+  });
+}
+
+/* ---------- 动作：中英配对（看中文选英文） ---------- */
+function buildActionMatch(){
+  return shuffle(ACTIONS).map(a => {
+    const others = sample(ACTIONS, 3, [a]);
+    const opts = shuffle([a, ...others]);
+    return {
+      ask: '它的英文名字是什么？',
+      show: a.cn,
+      options: opts.map(o => ({text: o.en, emoji: o.emoji})),
+      answer: opts.indexOf(a)
+    };
+  });
+}
+
+/* ---------- 动作：听音选中文 ---------- */
+function buildActionListenCN(){
+  return shuffle(ACTIONS).map(a => {
+    const others = sample(ACTIONS, 3, [a]);
+    const opts = shuffle([a, ...others]);
+    return {
+      ask: '听一听，是哪个动作呢？',
+      say: a.en,
+      options: opts.map(o => ({text: o.cn, emoji: o.emoji})),
+      answer: opts.indexOf(a)
+    };
+  });
+}
+
 /* ============================================================
    五、主题 & 游戏列表
 ============================================================ */
@@ -666,7 +722,8 @@ const TOPICS = [
   {name: '数字 1-20',         label: '🔢 数字 1-20'},
   {name: '数字童谣',          label: '🎵 数字童谣'},
   {name: '动物 Animals',      label: '🐘 动物'},
-  {name: '心情 How are you',  label: '😊 心情'}
+  {name: '心情 How are you',  label: '😊 心情'},
+  {name: '动作 Actions',      label: '🏃 动作'}   /* 新增 */
 ];
 
 const GAMES = [
@@ -691,20 +748,24 @@ const GAMES = [
   /* 心情 */
   {id:'moodListen', topic:'心情 How are you', icon:'😊', name:'听音选心情',   desc:'听一听，选出对应的心情', build:buildMoodListen},
   {id:'moodMatch',  topic:'心情 How are you', icon:'💛', name:'心情中英配对', desc:'看中文，选出英文',       build:buildMoodMatch},
-  {id:'moodLook',   topic:'心情 How are you', icon:'🙂', name:'看表情选英文', desc:'看表情，选出英文',       build:buildMoodLook}
+  {id:'moodLook',   topic:'心情 How are you', icon:'🙂', name:'看表情选英文', desc:'看表情，选出英文',       build:buildMoodLook},
+
+  /* 动作（新增） */
+  {id:'actionListen',   topic:'动作 Actions', icon:'🏃', name:'听音选动作',   desc:'听一听，选出正确的动作', build:buildActionListen},
+  {id:'actionMatch',    topic:'动作 Actions', icon:'🤸', name:'动作中英配对', desc:'看中文，选英文动作',     build:buildActionMatch},
+  {id:'actionListenCN', topic:'动作 Actions', icon:'👣', name:'听音选中文',   desc:'听英文，选出中文意思',   build:buildActionListenCN}
 ];
 
 /* ============================================================
    六、状态与页面逻辑
 ============================================================ */
 let activeTopic = 0;
-let cur = null;   // 当前游戏状态
+let cur = null;
 
 const PRAISE = ['太棒了！🎉','真厉害！⭐','答对啦！👏','好聪明呀！💡','完全正确！🌈','你真棒！🌟','好厉害！🏆'];
 
 /* ---------- 首页 ---------- */
 function renderHome(){
-  /* 标签 */
   const tabsEl = $('#tabs');
   tabsEl.innerHTML = '';
   TOPICS.forEach((t, i) => {
@@ -715,7 +776,6 @@ function renderHome(){
     tabsEl.appendChild(b);
   });
 
-  /* 卡片 */
   const cardsEl = $('#cards');
   cardsEl.innerHTML = '';
   GAMES.filter(g => g.topic === TOPICS[activeTopic].name).forEach(g => {
@@ -760,7 +820,6 @@ function renderQuestion(autoplay){
   $('#gameTitle').textContent = cur.def.name;
   $('#progress').textContent = (cur.idx + 1) + ' / ' + total;
 
-  /* 提示语 */
   const askEl = $('#ask');
   if(q.ask){
     askEl.textContent = q.ask;
@@ -769,7 +828,6 @@ function renderQuestion(autoplay){
     askEl.classList.add('hidden');
   }
 
-  /* 大字 / 大图 */
   const showEl = $('#show');
   if(q.show){
     showEl.textContent = q.show;
@@ -788,10 +846,8 @@ function renderQuestion(autoplay){
     showEl.textContent = '';
   }
 
-  /* 播放按钮 */
   $('#soundBtn').classList.toggle('hidden', !q.say);
 
-  /* 选项 */
   const optsEl = $('#options');
   optsEl.innerHTML = '';
   q.options.forEach((o, i) => {
@@ -806,23 +862,19 @@ function renderQuestion(autoplay){
     optsEl.appendChild(b);
   });
 
-  /* 反馈 */
   const fb = $('#feedback');
   fb.textContent = '';
   fb.className = 'feedback';
 
-  /* 已答对状态 */
   if(cur.solved[cur.idx]){
     updateOptions();
     fb.textContent = '✅ 这道题已经答对啦！';
     fb.className = 'feedback good';
   }
 
-  /* 导航按钮 */
   $('#prevBtn').disabled = (cur.idx === 0);
   $('#nextBtn').textContent = (cur.idx === total - 1) ? '完成 🎉' : '下一题 →';
 
-  /* 自动播放语音 */
   if(autoplay && q.say){
     setTimeout(() => speak(q.say), 380);
   }
